@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">chery-watch</string>
+
+    <string name="widget_label_4x2">车况 4×2</string>
+    <string name="widget_label_4x1">状态条 4×1</string>
+    <string name="widget_label_2x2">四宫格 2×2</string>
+    <string name="widget_label_2x1">动作条 2×1</string>
+    <string name="widget_label_1x1">快捷 1×1</string>
+
+    <string name="widget_desc_4x2">车况与快捷动作 4×2 小组件</string>
+    <string name="widget_desc_4x1">车辆状态条 4×1 小组件</string>
+    <string name="widget_desc_2x2">四宫格快捷动作 2×2 小组件</string>
+    <string name="widget_desc_2x1">动作条 2×1 小组件</string>
+    <string name="widget_desc_1x1">快捷动作 1×1 小组件</string>
+</resources>

@@ -1,0 +1,19 @@
+*.iml
+.gradle/
+.kotlin/
+.idea/
+.DS_Store
+build/
+captures/
+.externalNativeBuild
+.cxx
+local.properties
+/workbuddy/
+.workbuddy/
+
+# 本地签名与发布产物，不上传
+/chery
+*.jks
+*.keystore
+/mobile/release/
+*.apk
