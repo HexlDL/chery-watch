@@ -33,14 +33,38 @@
 - 内置腾讯滑块验证码能力（WebView 弹层 / 无 WebView 方案）
 - 详细的接入与协议说明见 [`cherysdk/README.md`](cherysdk/README.md)
 
+## 界面预览
+
+以下截图来自 `mobile` 真机（测试车辆为 T1Q-BEV，部分数据为离线缓存/本地估算）。
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01-home.png" width="200" alt="首页"><br><sub>首页：车况与快捷控制</sub></td>
+    <td align="center"><img src="docs/screenshots/02-aircon.png" width="200" alt="远程空调"><br><sub>远程空调</sub></td>
+    <td align="center"><img src="docs/screenshots/03-seat.png" width="200" alt="座椅加热"><br><sub>座椅加热 / 通风</sub></td>
+    <td align="center"><img src="docs/screenshots/04-vehicle-location.png" width="200" alt="车辆位置"><br><sub>车辆位置</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/05-travel-reservation.png" width="200" alt="预约出行"><br><sub>预约出行</sub></td>
+    <td align="center"><img src="docs/screenshots/06-trips.png" width="200" alt="行程列表"><br><sub>行程与当天汇总</sub></td>
+    <td align="center"><img src="docs/screenshots/07-trip-detail.png" width="200" alt="行程详情"><br><sub>行程详情与轨迹</sub></td>
+    <td align="center"><img src="docs/screenshots/08-trip-map.png" width="200" alt="全屏轨迹地图"><br><sub>全屏轨迹地图</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/09-mine.png" width="200" alt="我的"><br><sub>我的：账号与车辆</sub></td>
+    <td align="center"><img src="docs/screenshots/10-widgets.png" width="200" alt="桌面小组件"><br><sub>桌面小组件</sub></td>
+  </tr>
+</table>
+
 ## 项目结构
 
 ```text
 .
-├── cherysdk/   # 奇瑞车云 Kotlin SDK（Android Library）
-├── mobile/     # Android 手机端 App（Jetpack Compose）
-├── wear/       # Wear OS 手表端 App（Wear Compose）
-├── gradle/     # 版本目录与 Gradle Wrapper
+├── cherysdk/          # 奇瑞车云 Kotlin SDK（Android Library）
+├── mobile/            # Android 手机端 App（Jetpack Compose）
+├── wear/              # Wear OS 手表端 App（Wear Compose）
+├── docs/screenshots/  # README 界面截图
+├── gradle/            # 版本目录与 Gradle Wrapper
 ├── build.gradle.kts
 └── settings.gradle.kts
 ```
