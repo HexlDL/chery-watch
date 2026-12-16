@@ -7,8 +7,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,19 +23,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.amap.api.maps.AMap
-import com.amap.api.maps.AmapLogoHelper
-import com.amap.api.maps.CameraUpdateFactory
-import com.amap.api.maps.MapsInitializer
-import com.amap.api.maps.TextureMapView
-import com.amap.api.maps.model.BitmapDescriptor
-import com.amap.api.maps.model.BitmapDescriptorFactory
-import com.amap.api.maps.model.LatLng
-import com.amap.api.maps.model.MarkerOptions
+import com.amap.api.maps2d.AMap
+import com.amap.api.maps2d.CameraUpdateFactory
+import com.amap.api.maps2d.MapView
+import com.amap.api.maps2d.model.BitmapDescriptor
+import com.amap.api.maps2d.model.BitmapDescriptorFactory
+import com.amap.api.maps2d.model.LatLng
+import com.amap.api.maps2d.model.MarkerOptions
 import kotlinx.coroutines.delay
 
 /**
- * 当前车辆位置地图：高德底图上用圆点标出车辆坐标，支持拖动与双指缩放。
+ * 当前车辆位置地图（高德 2D SDK）：用圆点标出车辆坐标，支持拖动与双指缩放。
  * 初始化异常或超时回调 [onFailed]，由外层回退为坐标文本展示。
  */
 @Composable
@@ -48,14 +46,13 @@ internal fun VehicleLocationMap(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val dark = isSystemInDarkTheme()
     val latestOnFailed by rememberUpdatedState(onFailed)
     val latestLat by rememberUpdatedState(lat)
     val latestLon by rememberUpdatedState(lon)
     val latestAccent by rememberUpdatedState(accentColor)
-    val latestDark by rememberUpdatedState(dark)
-    val mapViewRef = remember { mutableStateOf<TextureMapView?>(null) }
+    val mapViewRef = remember { mutableStateOf<MapView?>(null) }
     val mapRef = remember { mutableStateOf<AMap?>(null) }
+    val watermarkHiderRef = remember { mutableStateOf<ViewTreeObserver.OnPreDrawListener?>(null) }
     var mapReady by remember { mutableStateOf(false) }
     val disposed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
@@ -96,6 +93,10 @@ internal fun VehicleLocationMap(
             lifecycleOwner.lifecycle.removeObserver(observer)
             mapRef.value = null
             mapViewRef.value?.let {
+                watermarkHiderRef.value?.let { hider ->
+                    runCatching { it.viewTreeObserver.removeOnPreDrawListener(hider) }
+                }
+                watermarkHiderRef.value = null
                 mapViewRef.value = null
                 runCatching { it.onDestroy() }
             }
@@ -106,12 +107,10 @@ internal fun VehicleLocationMap(
         modifier = modifier,
         factory = { ctx ->
             try {
-                MapsInitializer.updatePrivacyShow(ctx.applicationContext, true, true)
-                MapsInitializer.updatePrivacyAgree(ctx.applicationContext, true)
-
-                val mapView = TextureMapView(ctx)
+                val mapView = MapView(ctx)
                 mapView.onCreate(Bundle())
                 mapViewRef.value = mapView
+                watermarkHiderRef.value = attachWatermarkHider(mapView)
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     mapView.onResume()
                 }
@@ -120,7 +119,6 @@ internal fun VehicleLocationMap(
                     lat = latestLat,
                     lon = latestLon,
                     accentColor = latestAccent,
-                    dark = latestDark,
                     onReady = { aMap ->
                         mapRef.value = aMap
                         mapReady = true
@@ -137,26 +135,22 @@ internal fun VehicleLocationMap(
 }
 
 private fun setupVehicleMap(
-    mapView: TextureMapView,
+    mapView: MapView,
     lat: Double,
     lon: Double,
     accentColor: Int,
-    dark: Boolean,
     onReady: (AMap) -> Unit,
     onError: () -> Unit
 ) {
     try {
         val aMap = mapView.map
         val density = mapView.context.resources.displayMetrics.density
-        aMap.mapType = if (dark) AMap.MAP_TYPE_NIGHT else AMap.MAP_TYPE_NORMAL
-        AmapLogoHelper.hideLogo(aMap.uiSettings)
+        aMap.mapType = AMap.MAP_TYPE_NORMAL
         aMap.uiSettings.apply {
             setZoomControlsEnabled(false)
             setScaleControlsEnabled(false)
             setCompassEnabled(false)
             setMyLocationButtonEnabled(false)
-            setTiltGesturesEnabled(false)
-            setRotateGesturesEnabled(false)
             setScrollGesturesEnabled(true)
             setZoomGesturesEnabled(true)
         }
@@ -207,6 +201,41 @@ private fun vehicleMarker(radiusPx: Int, fillColor: Int): BitmapDescriptor {
     paint.color = 0xFFFFFFFF.toInt()
     canvas.drawCircle(center, center, center * 0.28f, paint)
     return BitmapDescriptorFactory.fromBitmap(bitmap)
+}
+
+/**
+ * 隐藏高德 2D SDK 内置的「高德地图」水印控件（com.amap.api.mapcore2d.cd）。
+ * 2D SDK 未开放关闭 logo 的公开接口，且 setLogoCenter 会把水印钳制在可视区域内，
+ * 因此这里遍历地图视图树，将水印 View 置为 GONE。
+ */
+private fun attachWatermarkHider(mapView: android.view.View): android.view.ViewTreeObserver.OnPreDrawListener {
+    val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+        runCatching { hideAmapWatermark(mapView) }
+        true
+    }
+    mapView.viewTreeObserver.addOnPreDrawListener(listener)
+    return listener
+}
+
+private fun hideAmapWatermark(mapView: android.view.View) {
+    fun visit(v: android.view.View) {
+        if (v.javaClass.name == "com.amap.api.mapcore2d.cd") {
+            v.visibility = android.view.View.GONE
+        }
+        try {
+            for (f in v.javaClass.declaredFields) {
+                if (f.type.name == "com.amap.api.mapcore2d.cd") {
+                    f.isAccessible = true
+                    (f.get(v) as? android.view.View)?.visibility = android.view.View.GONE
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) visit(v.getChildAt(i))
+        }
+    }
+    visit(mapView)
 }
 
 private const val LOAD_TIMEOUT_MS = 12_000L

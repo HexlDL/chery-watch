@@ -7,8 +7,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -25,25 +25,22 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.amap.api.maps.AMap
-import com.amap.api.maps.AmapLogoHelper
-import com.amap.api.maps.CameraUpdateFactory
-import com.amap.api.maps.MapsInitializer
-import com.amap.api.maps.TextureMapView
-import com.amap.api.maps.model.BitmapDescriptor
-import com.amap.api.maps.model.BitmapDescriptorFactory
-import com.amap.api.maps.model.LatLng
-import com.amap.api.maps.model.LatLngBounds
-import com.amap.api.maps.model.MarkerOptions
-import com.amap.api.maps.model.PolylineOptions
+import com.amap.api.maps2d.AMap
+import com.amap.api.maps2d.CameraUpdateFactory
+import com.amap.api.maps2d.MapView
+import com.amap.api.maps2d.model.BitmapDescriptor
+import com.amap.api.maps2d.model.BitmapDescriptorFactory
+import com.amap.api.maps2d.model.LatLng
+import com.amap.api.maps2d.model.LatLngBounds
+import com.amap.api.maps2d.model.MarkerOptions
+import com.amap.api.maps2d.model.PolylineOptions
 import com.hexl.chery.watch.data.TripPoint
 import kotlinx.coroutines.delay
 
 /**
- * 行程轨迹高德地图（Android 3D SDK）。
+ * 行程轨迹高德地图（Android 2D SDK，纯 Java 实现，不携带原生 .so）。
  *
- * - 底图使用高德原生地图，轨迹/起终点直接叠加在真实路网上；
- * - 隐私合规接口在创建地图控件前调用；
+ * - 底图使用高德地图，轨迹/起终点直接叠加在真实路网上；
  * - 超过 [LOAD_TIMEOUT_MS] 仍未加载完成或初始化异常时回调 [onFailed]，由外层回退到本地 Canvas 轨迹。
  */
 @Composable
@@ -57,13 +54,12 @@ internal fun TripAmapView(
     resetKey: Int = 0,
     onFailed: () -> Unit
 ) {
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val dark = isSystemInDarkTheme()
     val latestOnFailed by rememberUpdatedState(onFailed)
     val latestActive by rememberUpdatedState(active)
-    val mapViewRef = remember { mutableStateOf<TextureMapView?>(null) }
+    val mapViewRef = remember { mutableStateOf<MapView?>(null) }
     val resetActionRef = remember { mutableStateOf<(() -> Unit)?>(null) }
+    val watermarkHiderRef = remember { mutableStateOf<ViewTreeObserver.OnPreDrawListener?>(null) }
     var mapReady by remember { mutableStateOf(false) }
     val disposed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
 
@@ -107,6 +103,10 @@ internal fun TripAmapView(
             disposed.set(true)
             lifecycleOwner.lifecycle.removeObserver(observer)
             mapViewRef.value?.let {
+                watermarkHiderRef.value?.let { hider ->
+                    runCatching { it.viewTreeObserver.removeOnPreDrawListener(hider) }
+                }
+                watermarkHiderRef.value = null
                 mapViewRef.value = null
                 runCatching { it.onDestroy() }
             }
@@ -118,10 +118,6 @@ internal fun TripAmapView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 try {
-                    // 高德 SDK 隐私合规：声明已展示隐私政策并已获得用户同意后再初始化地图。
-                    MapsInitializer.updatePrivacyShow(ctx.applicationContext, true, true)
-                    MapsInitializer.updatePrivacyAgree(ctx.applicationContext, true)
-
                     val validPoints = points.filter {
                         it.lat.isFinite() && it.lon.isFinite() &&
                             it.lat in -90.0..90.0 && it.lon in -180.0..180.0 &&
@@ -132,9 +128,10 @@ internal fun TripAmapView(
                         return@AndroidView FrameLayout(ctx)
                     }
 
-                    val mapView = TextureMapView(ctx)
+                    val mapView = MapView(ctx)
                     mapView.onCreate(Bundle())
                     mapViewRef.value = mapView
+                    watermarkHiderRef.value = attachWatermarkHider(mapView)
                     if (latestActive && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         mapView.onResume()
                     }
@@ -144,7 +141,6 @@ internal fun TripAmapView(
                         accentColor = accentColor,
                         startColor = startColor,
                         endColor = endColor,
-                        dark = dark,
                         onLoaded = { mapReady = true },
                         onError = { latestOnFailed() }
                     )
@@ -162,12 +158,11 @@ internal fun TripAmapView(
 }
 
 private fun setupMap(
-    mapView: TextureMapView,
+    mapView: MapView,
     points: List<TripPoint>,
     accentColor: Int,
     startColor: Int,
     endColor: Int,
-    dark: Boolean,
     onLoaded: () -> Unit,
     onError: () -> Unit
 ): (() -> Unit)? {
@@ -177,15 +172,12 @@ private fun setupMap(
 
     try {
         val aMap = mapView.map
-        aMap.mapType = if (dark) AMap.MAP_TYPE_NIGHT else AMap.MAP_TYPE_NORMAL
-        AmapLogoHelper.hideLogo(aMap.uiSettings)
+        aMap.mapType = AMap.MAP_TYPE_NORMAL
         aMap.uiSettings.apply {
             setZoomControlsEnabled(false)
             setScaleControlsEnabled(false)
             setCompassEnabled(false)
             setMyLocationButtonEnabled(false)
-            setTiltGesturesEnabled(false)
-            setRotateGesturesEnabled(false)
             setScrollGesturesEnabled(true)
             setZoomGesturesEnabled(true)
         }
@@ -266,6 +258,41 @@ private fun circleMarker(radiusPx: Int, fillColor: Int): BitmapDescriptor {
     paint.color = fillColor
     canvas.drawCircle(center, center, (center - border).coerceAtLeast(1f), paint)
     return BitmapDescriptorFactory.fromBitmap(bitmap)
+}
+
+/**
+ * 隐藏高德 2D SDK 内置的「高德地图」水印控件（com.amap.api.mapcore2d.cd）。
+ * 2D SDK 未开放关闭 logo 的公开接口，且 setLogoCenter 会把水印钳制在可视区域内，
+ * 因此这里遍历地图视图树，将水印 View 置为 GONE。
+ */
+private fun attachWatermarkHider(mapView: android.view.View): android.view.ViewTreeObserver.OnPreDrawListener {
+    val listener = android.view.ViewTreeObserver.OnPreDrawListener {
+        runCatching { hideAmapWatermark(mapView) }
+        true
+    }
+    mapView.viewTreeObserver.addOnPreDrawListener(listener)
+    return listener
+}
+
+private fun hideAmapWatermark(mapView: android.view.View) {
+    fun visit(v: android.view.View) {
+        if (v.javaClass.name == "com.amap.api.mapcore2d.cd") {
+            v.visibility = android.view.View.GONE
+        }
+        try {
+            for (f in v.javaClass.declaredFields) {
+                if (f.type.name == "com.amap.api.mapcore2d.cd") {
+                    f.isAccessible = true
+                    (f.get(v) as? android.view.View)?.visibility = android.view.View.GONE
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) visit(v.getChildAt(i))
+        }
+    }
+    visit(mapView)
 }
 
 private const val LOAD_TIMEOUT_MS = 12_000L

@@ -71,7 +71,7 @@
 | 架构 | MVVM + StateFlow + Coroutines |
 | 网络 | Retrofit + OkHttp + Gson |
 | 安全存储 | AndroidX Security Crypto |
-| 地图 | 高德 Android 地图 SDK 3D `10.0.600` |
+| 地图 | 高德 Android 2D 地图 SDK `6.0.0`（纯 Java，无原生 .so） |
 | 构建 | AGP 9.5.3 / Gradle 9.6.0 / JDK 21 |
 
 - 手机端 `minSdk 32`、`compileSdk / targetSdk 37`，包名 `com.hexl.chery.watch`

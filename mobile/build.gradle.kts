@@ -49,7 +49,7 @@ android {
 
 dependencies {
     implementation(project(":cherysdk"))
-    implementation("com.amap.api:3dmap:10.0.600")
+    implementation("com.amap.api:map2d:6.0.0")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

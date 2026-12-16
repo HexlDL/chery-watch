@@ -824,7 +824,7 @@ internal fun estimateTripEnergy(
 /**
  * 行程详情：高德原生地图轨迹 + 分段统计，并提供「在高德地图中查看路线」。
  *
- * 地图优先用高德 Android 3D SDK 展示真实路网与轨迹；若 SDK 初始化/加载失败或超时，
+ * 地图优先用高德 Android 2D SDK 展示真实路网与轨迹；若 SDK 初始化/加载失败或超时，
  * 自动回退到本地 Canvas 轨迹图，底部按钮继续支持唤起高德 App 查看完整路线。
  */
 @Composable
