@@ -56,7 +56,7 @@ class LoginViewModel(
 
     private val _uiState = MutableStateFlow(
         LoginUiState(
-            phone = restoredSession?.phone?.takeIf { it.isNotBlank() } ?: "15640200787",
+            phone = restoredSession?.phone?.takeIf { it.isNotBlank() }.orEmpty(),
             session = restoredSession
         )
     )
@@ -103,7 +103,7 @@ class LoginViewModel(
                 countdownJob?.cancel()
                 repository.logout()
                 _uiState.update {
-                    it.copy(session = null, smsCode = "", smsCountdown = 0, errorMessage = null)
+                    it.copy(phone = "", session = null, smsCode = "", smsCountdown = 0, errorMessage = null)
                 }
                 _effects.tryEmit(LoginEffect.Message("已退出登录"))
             }

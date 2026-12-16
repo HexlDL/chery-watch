@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">chery-watch</string>
+    <string name="app_name">噜小车</string>
 
     <string name="widget_label_4x2">车况 4×2</string>
     <string name="widget_label_4x1">状态条 4×1</string>

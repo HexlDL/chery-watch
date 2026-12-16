@@ -5,6 +5,7 @@ import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +49,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.hexl.chery.watch.ui.home.LineIcon
+import com.hexl.chery.watch.R
 import com.hexl.chery.watch.ui.main.MainContent
 import com.hexl.chery.watch.ui.main.MainViewModel
 import com.hexl.chery.watch.ui.theme.AppTheme
@@ -196,15 +199,13 @@ private fun LoginScreen(state: LoginUiState, onEvent: (LoginEvent) -> Unit, modi
                 .padding(top = 68.dp, bottom = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
+            Image(
+                painter = painterResource(R.drawable.ic_brand_logo),
+                contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier
-                    .size(76.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.linearGradient(listOf(palette.gradientStart, palette.gradientEnd))),
-                contentAlignment = Alignment.Center
-            ) {
-                LineIcon("car", Color.White, Modifier.size(38.dp))
-            }
+                    .size(88.dp)
+                    .clip(RoundedCornerShape(26.dp))
+            )
             Spacer(Modifier.height(20.dp))
             Text(
                 text = "欢迎登录",
@@ -397,6 +398,6 @@ private fun loginFieldColors(palette: com.hexl.chery.watch.ui.theme.AppPalette) 
 @Composable
 private fun LoginScreenPreview() {
     CherywatchTheme {
-        LoginScreen(state = LoginUiState(phone = "15640200787"), onEvent = {})
+        LoginScreen(state = LoginUiState(phone = ""), onEvent = {})
     }
 }

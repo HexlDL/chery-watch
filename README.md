@@ -1,6 +1,8 @@
-# chery-watch
+# 噜小车（chery-watch）
 
-基于奇瑞车云协议（NTSP / DTSP / STSP / 智云互联 / 捷途）的 Android 手机 + Wear OS 手表客户端，以及可独立复用的 `cherysdk` 车云 SDK。
+<img src="docs/brand/icon.png" width="112" align="right" alt="噜小车图标">
+
+**噜小车**是一款基于奇瑞车云协议（NTSP / DTSP / STSP / 智云互联 / 捷途）的 Android 手机 + Wear OS 手表客户端，附带可独立复用的 `cherysdk` 车云 SDK。
 
 > ⚠️ **非官方项目**：本项目为个人学习与技术研究用途，与奇瑞汽车及其关联公司无关。接口协议可能随时变更，使用产生的账号、车辆及法律风险由使用者自行承担。请勿用于商业或非法用途。
 
@@ -8,7 +10,7 @@
 
 ### 手机端（`mobile`）
 
-- **登录与会话**：账号密码登录、短信验证码登录（腾讯滑块验证码）、会话续期与本地加密存储
+- **登录与会话**：短信验证码登录（腾讯滑块验证）、会话续期与本地加密存储
 - **首页概览**：车辆状态、续航与电量、胎压监测、最近指令结果
 - **快捷控制**：锁车 / 解锁、闪灯鸣笛、车窗、尾门、前除霜、预约出行、车辆位置
 - **车辆位置**：高德地图展示当前车辆坐标、逆地理地址与经纬度，支持手动刷新定位
@@ -54,6 +56,7 @@
 ├── mobile/            # Android 手机端 App（Jetpack Compose）
 ├── wear/              # Wear OS 手表端 App（Wear Compose）
 ├── docs/screenshots/  # README 界面截图
+├── docs/brand/        # 应用图标
 ├── gradle/            # 版本目录与 Gradle Wrapper
 ├── build.gradle.kts
 └── settings.gradle.kts
