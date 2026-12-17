@@ -73,7 +73,15 @@ data class HomeUiState(
     val showVehicleLocation: Boolean = false,
     val vehicleAddress: String? = null,
     val locationBusy: Boolean = false,
-    val locationError: String? = null
+    val locationError: String? = null,
+    /** 充电状态页面（仅充电中点击车辆状态卡进入）与刷新状态。 */
+    val showChargingDetails: Boolean = false,
+    val chargingRefreshing: Boolean = false,
+    /** 我的页：行程控制（车辆行驶记录开关）。 */
+    val tripRecordEnabled: Boolean? = null,
+    val tripRecordLoading: Boolean = false,
+    val tripRecordBusy: Boolean = false,
+    val tripRecordError: String? = null
 ) {
     val selectedVehicle: VehicleInfo? get() = vehicles.firstOrNull { it.vin == selectedVin }
     val overview get() = homeData?.overview
@@ -140,6 +148,15 @@ sealed interface HomeEvent {
     data object OpenVehicleLocation : HomeEvent
     data object DismissVehicleLocation : HomeEvent
     data object RefreshVehicleLocation : HomeEvent
+
+    /** 充电状态页面：仅充电中可打开，支持手动刷新一次实时车况。 */
+    data object OpenChargingDetails : HomeEvent
+    data object DismissChargingDetails : HomeEvent
+    data object RefreshChargingStatus : HomeEvent
+
+    /** 我的页：读取车云行程记录开关、切换是否记录当前行程。 */
+    data object LoadTripRecordState : HomeEvent
+    data class ToggleTripRecord(val enabled: Boolean) : HomeEvent
 }
 
 sealed interface HomeEffect {
@@ -194,7 +211,13 @@ class HomeViewModel(
                         travelEditingIndex = null,
                         showVehicleLocation = false,
                         vehicleAddress = null,
-                        locationError = null
+                        locationError = null,
+                        showChargingDetails = false,
+                        chargingRefreshing = false,
+                        tripRecordEnabled = null,
+                        tripRecordLoading = false,
+                        tripRecordBusy = false,
+                        tripRecordError = null
                     )
                 }
                 loadHomeData(event.vin)
@@ -333,6 +356,22 @@ class HomeViewModel(
             }
 
             HomeEvent.RefreshVehicleLocation -> refreshVehicleLocation()
+
+            HomeEvent.OpenChargingDetails -> {
+                if (_uiState.value.overview?.charging == true) {
+                    _uiState.update { it.copy(showChargingDetails = true) }
+                }
+            }
+
+            HomeEvent.DismissChargingDetails -> _uiState.update {
+                it.copy(showChargingDetails = false)
+            }
+
+            HomeEvent.RefreshChargingStatus -> refreshChargingStatus()
+
+            HomeEvent.LoadTripRecordState -> loadTripRecordState()
+
+            is HomeEvent.ToggleTripRecord -> toggleTripRecord(event.enabled)
 
             is HomeEvent.SeatRequested -> {
                 val on = event.level > 0
@@ -656,6 +695,89 @@ class HomeViewModel(
                     )
                 }
                 _effects.emit(HomeEffect.Message("车辆定位失败：$reason"))
+            }
+        }
+    }
+
+    /** 充电状态页手动刷新：只拉一次车况，不触发表层下拉刷新与车控指令。 */
+    private fun refreshChargingStatus() {
+        val state = _uiState.value
+        val vin = state.selectedVin ?: return
+        if (state.chargingRefreshing) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(chargingRefreshing = true) }
+            try {
+                val data = repository.homeData(vin)
+                val previous = _uiState.value.homeData?.takeIf { _uiState.value.selectedVin == vin }
+                val merged = data.copy(
+                    overview = mergeOverview(data.overview, previous?.overview, false)
+                )
+                _uiState.update {
+                    it.copy(
+                        homeData = merged,
+                        chargingRefreshing = false
+                    )
+                }
+                loadWeather(merged.overview)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(chargingRefreshing = false) }
+                _effects.emit(HomeEffect.Message("充电状态刷新失败：${VehicleRepository.friendlyError(e)}"))
+            }
+        }
+    }
+
+    /** 我的页：每次进入时读取一次行程记录开关，避免展示过期状态。 */
+    private fun loadTripRecordState() {
+        val state = _uiState.value
+        val vin = state.selectedVin ?: return
+        if (state.tripRecordLoading || state.tripRecordBusy) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(tripRecordLoading = true, tripRecordError = null) }
+            try {
+                val enabled = repository.tripRecordState(vin)
+                _uiState.update {
+                    if (it.selectedVin == vin) {
+                        it.copy(tripRecordEnabled = enabled, tripRecordLoading = false)
+                    } else {
+                        it
+                    }
+                }
+            } catch (e: Exception) {
+                val reason = VehicleRepository.friendlyError(e)
+                _uiState.update {
+                    if (it.selectedVin == vin) {
+                        it.copy(tripRecordLoading = false, tripRecordError = "读取开关失败：$reason")
+                    } else {
+                        it
+                    }
+                }
+            }
+        }
+    }
+
+    /** 我的页：切换行程记录开关，成功后再更新界面状态。 */
+    private fun toggleTripRecord(enabled: Boolean) {
+        val state = _uiState.value
+        val vin = state.selectedVin ?: return
+        if (state.tripRecordBusy || state.tripRecordEnabled == null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(tripRecordBusy = true, tripRecordError = null) }
+            try {
+                repository.setTripRecordEnabled(vin, enabled)
+                _uiState.update {
+                    if (it.selectedVin == vin) {
+                        it.copy(tripRecordEnabled = enabled, tripRecordBusy = false)
+                    } else {
+                        it
+                    }
+                }
+                _effects.emit(HomeEffect.Message(if (enabled) "行程记录已开启" else "行程记录已关闭"))
+            } catch (e: Exception) {
+                val reason = VehicleRepository.friendlyError(e)
+                _uiState.update {
+                    if (it.selectedVin == vin) it.copy(tripRecordBusy = false) else it
+                }
+                _effects.emit(HomeEffect.Message("行程控制设置失败：$reason"))
             }
         }
     }

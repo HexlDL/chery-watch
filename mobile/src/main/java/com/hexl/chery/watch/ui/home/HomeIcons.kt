@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
@@ -68,6 +69,7 @@ private val ICONS: Map<String, ImageVector> = mapOf(
     "chevron_right" to Icons.Filled.ChevronRight,
     "widget" to Icons.Filled.Widgets,
     "battery" to Icons.Filled.BatteryChargingFull,
+    "bolt" to Icons.Filled.Bolt,
     "drag" to Icons.Filled.DragHandle,
     "close" to Icons.Filled.Close,
     "edit" to Icons.Filled.Edit,

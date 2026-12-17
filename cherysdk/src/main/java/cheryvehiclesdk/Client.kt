@@ -574,6 +574,16 @@ class CheryClient(
         return native(path, copy.put("vin", vin))
     }
 
+    /** 行程记录开关：开关当前行程的行驶记录（行驶记录开关 0/1）。 */
+    @Synchronized
+    fun setTripRecordSwitch(vin: String, enabled: Boolean): Any? {
+        require(Regex("[A-HJ-NPR-Z0-9]{17}").matches(vin))
+        return native(
+            "/asd/v1/vehicle/drive/record/set",
+            JSONObject().put("vin", vin).put("switchState", if (enabled) 1 else 0)
+        )
+    }
+
     @Synchronized
     fun readNtspState(vin: String): JSONObject {
         val value = queryNtspVehicle(vin, "/asd/v1/rt/data") as? JSONObject ?: throw CheryException(

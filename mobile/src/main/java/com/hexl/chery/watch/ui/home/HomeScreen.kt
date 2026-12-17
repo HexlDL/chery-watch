@@ -193,16 +193,23 @@ fun HomeRoot(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = AppTheme.palette.pageBg,
             bottomBar = {
-                HomeBottomBar(tab = tab, onSelect = { tab = it })
+                HomeBottomBar(tab = tab, onSelect = { next ->
+                    tab = next
+                    if (next == HomeTab.MINE) onEvent(HomeEvent.LoadTripRecordState)
+                })
             }
         ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            Box(modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)) {
                 when (tab) {
                     HomeTab.HOME -> HomeDashboard(state, onEvent, onLogout)
                     HomeTab.TRIPS -> vehicleContent()
                     HomeTab.MINE -> MineScreen(
                         session = session,
                         vin = state.selectedVin.orEmpty(),
+                        state = state,
+                        onEvent = onEvent,
                         onLogout = onLogout,
                         onOpenWidgets = { showWidgetManage = true }
                     )
@@ -280,7 +287,10 @@ private fun HomeDashboard(
                 .height(230.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(AppTheme.palette.accentSoft, AppTheme.palette.pageBg.copy(alpha = 0f))
+                        listOf(
+                            AppTheme.palette.accentSoft,
+                            AppTheme.palette.pageBg.copy(alpha = 0f)
+                        )
                     )
                 )
         )
@@ -289,96 +299,121 @@ private fun HomeDashboard(
             onRefresh = { onEvent(HomeEvent.Refresh) },
             modifier = Modifier.fillMaxSize()
         ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-        ) {
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.weight(1f)) {
-                val subtitle = listOfNotNull(
-                    state.overview?.inCarTemp?.let { "车内：${Math.round(it)}°" },
-                    state.weather?.currentTempC?.let { "车外：${Math.round(it)}°" }
-                ).joinToString(" · ").ifEmpty { "早上好，今天也要安全出行" }
-                Text(
-                    subtitle,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Box(
+            Column(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                    .clickable { onEvent(HomeEvent.OpenCommandLog) },
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
             ) {
-                LineIcon("bell", MaterialTheme.colorScheme.onSecondaryContainer, Modifier.size(20.dp))
-                // 有未读指令时挂一个小红点，提示这里可以点开看历史。
-                if (state.commandLog.isNotEmpty() && !state.commandLogRead) {
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        val subtitle = listOfNotNull(
+                            state.overview?.inCarTemp?.let { "车内：${Math.round(it)}°" },
+                            state.weather?.currentTempC?.let { "车外：${Math.round(it)}°" }
+                        ).joinToString(" · ").ifEmpty { "早上好，今天也要安全出行" }
+                        Text(
+                            subtitle,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 8.dp, end = 9.dp)
-                            .size(7.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.error)
-                    )
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .clickable { onEvent(HomeEvent.OpenCommandLog) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LineIcon(
+                            "bell",
+                            MaterialTheme.colorScheme.onSecondaryContainer,
+                            Modifier.size(20.dp)
+                        )
+                        // 有未读指令时挂一个小红点，提示这里可以点开看历史。
+                        if (state.commandLog.isNotEmpty() && !state.commandLogRead) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 8.dp, end = 9.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.error)
+                            )
+                        }
+                    }
                 }
-            }
-        }
 
-        Spacer(Modifier.height(16.dp))
-        VehicleOverviewCard(state, onEvent)
+                Spacer(Modifier.height(16.dp))
+                VehicleOverviewCard(state, onEvent)
 
-        state.error?.let { error ->
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f)
-                )
-                // 会话过期时给一个直接出口，免得用户找不到“我的 → 退出登录”。
-                if (error.contains("登录已失效")) {
-                    TextButton(onClick = onLogout) { Text("重新登录", style = MaterialTheme.typography.bodySmall) }
+                state.error?.let { error ->
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        // 会话过期时给一个直接出口，免得用户找不到“我的 → 退出登录”。
+                        if (error.contains("登录已失效")) {
+                            TextButton(onClick = onLogout) {
+                                Text(
+                                    "重新登录",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-        }
 
-        Spacer(Modifier.height(22.dp))
-        VehicleFunctions(state, onEvent)
+                Spacer(Modifier.height(22.dp))
+                VehicleFunctions(state, onEvent)
 
-        Spacer(Modifier.height(22.dp))
-        QuickControls(state, onEvent)
+                Spacer(Modifier.height(22.dp))
+                QuickControls(state, onEvent)
 
-        Spacer(Modifier.height(18.dp))
-        TyrePressureCard(state, onEvent)
+                Spacer(Modifier.height(18.dp))
+                TyrePressureCard(state, onEvent)
 
-        state.commandResult?.let { result ->
-            Spacer(Modifier.height(12.dp))
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("最近指令：${result.status}", style = MaterialTheme.typography.titleSmall)
-                    Text(result.detail, style = MaterialTheme.typography.bodySmall)
-                    Text("票据：${result.ticket}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                state.commandResult?.let { result ->
+                    Spacer(Modifier.height(12.dp))
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(
+                                "最近指令：${result.status}",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(result.detail, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "票据：${result.ticket}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
+                Spacer(Modifier.height(24.dp))
             }
-        }
-            Spacer(Modifier.height(24.dp))
-        }
         }
     }
 
     if (state.showVehicleLocation) {
         VehicleLocationDialog(state, onEvent)
+    }
+    if (state.showChargingDetails) {
+        ChargingStatusDialog(state, onEvent)
     }
 }
 
@@ -386,10 +421,20 @@ private fun HomeDashboard(
 private fun VehicleOverviewCard(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
     val vehicle = state.selectedVehicle
     val overview = state.homeData?.overview
+    val charging = overview?.charging == true
     var showPicker by remember { mutableStateOf(false) }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .then(
+                if (charging) {
+                    Modifier.clickable { onEvent(HomeEvent.OpenChargingDetails) }
+                } else {
+                    Modifier
+                }
+            ),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = AppTheme.palette.cardBg),
         border = BorderStroke(1.dp, AppTheme.palette.line),
@@ -398,7 +443,10 @@ private fun VehicleOverviewCard(state: HomeUiState, onEvent: (HomeEvent) -> Unit
         Column(Modifier.padding(16.dp)) {
             val locked = overview?.doorLocked
             val online = overview?.online
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -429,6 +477,25 @@ private fun VehicleOverviewCard(state: HomeUiState, onEvent: (HomeEvent) -> Unit
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (charging) {
+                            Spacer(Modifier.width(7.dp))
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(AppTheme.palette.success.copy(alpha = 0.14f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LineIcon("bolt", AppTheme.palette.success, Modifier.size(11.dp))
+                                Spacer(Modifier.width(2.dp))
+                                Text(
+                                    "充电中",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = AppTheme.palette.success
+                                )
+                            }
+                        }
                     }
                     val plate = vehicle?.plate?.takeIf { it.isNotBlank() }
                     Text(
@@ -486,7 +553,11 @@ private fun VehicleOverviewCard(state: HomeUiState, onEvent: (HomeEvent) -> Unit
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    LineIcon("chevron_right", MaterialTheme.colorScheme.primary, Modifier.size(14.dp))
+                    LineIcon(
+                        "chevron_right",
+                        MaterialTheme.colorScheme.primary,
+                        Modifier.size(14.dp)
+                    )
                 }
             }
 
@@ -496,7 +567,12 @@ private fun VehicleOverviewCard(state: HomeUiState, onEvent: (HomeEvent) -> Unit
             }
 
             Spacer(Modifier.height(14.dp))
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
+            )
             Spacer(Modifier.height(14.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -507,7 +583,9 @@ private fun VehicleOverviewCard(state: HomeUiState, onEvent: (HomeEvent) -> Unit
                     state.selectedRangeKm?.let { "${round(it)} km" } ?: "--"
                 )
                 VerticalDivider()
-                Metric(if (overview?.isEnergyBattery == false) "剩余油量" else "剩余电量", overview?.energyPercent?.let { "${round(it)}%" } ?: "--")
+                Metric(
+                    if (overview?.isEnergyBattery == false) "剩余油量" else "剩余电量",
+                    overview?.energyPercent?.let { "${round(it)}%" } ?: "--")
                 VerticalDivider()
                 Metric("总里程", overview?.odometerKm?.let { "${round(it)} km" } ?: "--")
             }
@@ -555,7 +633,13 @@ private fun VehicleOverviewCard(state: HomeUiState, onEvent: (HomeEvent) -> Unit
 
 @Composable
 private fun LinearProgress() {
-    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primaryContainer))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer)
+    )
 }
 
 @Composable
@@ -572,7 +656,11 @@ private fun VerticalDivider() {
 @Composable
 private fun RowScope.Metric(label: String, value: String) {
     Column(modifier = Modifier.weight(1f)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(3.dp))
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
@@ -714,7 +802,11 @@ private fun FeatureCard(
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(
+                    name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
                 Text(
                     desc,
                     style = MaterialTheme.typography.bodySmall,
@@ -737,7 +829,11 @@ private data class QuickEntry(
 
 /** 空调 / 座椅的参数弹层：从底部弹出，带当前状态与目标值，确认后才下发指令。 */
 @Composable
-private fun FunctionSheet(function: VehicleFunction, state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
+private fun FunctionSheet(
+    function: VehicleFunction,
+    state: HomeUiState,
+    onEvent: (HomeEvent) -> Unit
+) {
     val busy = state.functionBusy
     Dialog(
         onDismissRequest = { if (!busy) onEvent(HomeEvent.DismissFunction) },
@@ -802,7 +898,9 @@ private fun FunctionSheet(function: VehicleFunction, state: HomeUiState, onEvent
                         OutlinedButton(
                             onClick = { onEvent(HomeEvent.DismissFunction) },
                             enabled = !busy,
-                            modifier = Modifier.weight(1f).height(50.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp),
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, AppTheme.palette.line),
                             colors = ButtonDefaults.outlinedButtonColors(
@@ -814,7 +912,9 @@ private fun FunctionSheet(function: VehicleFunction, state: HomeUiState, onEvent
                         Button(
                             onClick = { onEvent(airOrSeatSubmit(function, state)) },
                             enabled = !busy,
-                            modifier = Modifier.weight(1.4f).height(50.dp),
+                            modifier = Modifier
+                                .weight(1.4f)
+                                .height(50.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             if (busy) {
@@ -833,11 +933,21 @@ private fun FunctionSheet(function: VehicleFunction, state: HomeUiState, onEvent
                     if (function == VehicleFunction.AIR && airIntent(state) == AirIntent.UPDATE) {
                         TextButton(
                             onClick = {
-                                onEvent(HomeEvent.AirRequested(on = false, temperature = state.airDraftTemp))
+                                onEvent(
+                                    HomeEvent.AirRequested(
+                                        on = false,
+                                        temperature = state.airDraftTemp
+                                    )
+                                )
                             },
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("不调温度，直接关闭空调", style = MaterialTheme.typography.labelMedium) }
+                        ) {
+                            Text(
+                                "不调温度，直接关闭空调",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -913,7 +1023,9 @@ private fun AirSheetBody(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             StepButton("−", enabled = temp > 16) { onEvent(HomeEvent.AirTempChanged(temp - 1)) }
@@ -1078,192 +1190,171 @@ private fun VehicleLocationDialog(state: HomeUiState, onEvent: (HomeEvent) -> Un
         )
     ) {
         DialogSystemBars()
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(palette.pageBg)
-                .statusBarsPadding()
-                .navigationBarsPadding()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (hasPoint && !mapFailed) {
+                VehicleLocationMap(
+                    lat = lat!!,
+                    lon = lon!!,
+                    accentColor = palette.accentText.toArgb(),
+                    modifier = Modifier.fillMaxSize(),
+                    onFailed = { mapFailed = true }
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onEvent(HomeEvent.DismissVehicleLocation) }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(palette.accentSoft),
                         contentAlignment = Alignment.Center
                     ) {
-                        LineIcon("back", palette.title, Modifier.size(20.dp))
+                        if (state.locationBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.5.dp,
+                                color = palette.accentText
+                            )
+                        } else {
+                            LineIcon("location", palette.accentText, Modifier.size(28.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        when {
+                            hasPoint -> "地图加载失败，已显示定位信息"
+                            state.locationBusy -> "正在更新车辆位置…"
+                            else -> "暂无车辆定位"
+                        },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.title,
+                        textAlign = TextAlign.Center
+                    )
+                    if (hasPoint) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            formatLocationCoords(lat!!, lon!!),
+                            fontSize = 12.sp,
+                            color = palette.sub
+                        )
+                    } else if (!state.locationBusy) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "点击右下角按钮刷新定位",
+                            fontSize = 12.sp,
+                            color = palette.sub,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
-                Text(
-                    "车辆位置",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.title,
-                    maxLines = 1
-                )
-                Box(Modifier.weight(1f))
+            }
+
+            // 返回按钮悬浮在地图上方（页面不显示标题）
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 12.dp, top = 12.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(palette.cardBg)
+                    .border(1.dp, palette.line, CircleShape)
+                    .clickable { onEvent(HomeEvent.DismissVehicleLocation) },
+                contentAlignment = Alignment.Center
+            ) {
+                LineIcon("back", palette.title, Modifier.size(20.dp))
+            }
+
+            if (hasPoint) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, bottom = 16.dp, end = 72.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.cardBg.copy(alpha = 0.94f))
+                            .border(1.dp, palette.line, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LineIcon("location", palette.accentText, Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Column {
+                                Text(
+                                    state.vehicleAddress ?: "车辆当前位置",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.title,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    formatLocationCoords(lat!!, lon!!),
+                                    fontSize = 11.sp,
+                                    color = palette.sub
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (state.locationError != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, top = 64.dp, end = 16.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.errorBg)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        state.locationError,
+                        fontSize = 11.sp,
+                        color = palette.errorFg,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(16.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
                     .background(palette.cardBg)
-                    .border(1.dp, palette.line, RoundedCornerShape(24.dp))
+                    .border(1.dp, palette.line, CircleShape)
+                    .clickable(enabled = !state.locationBusy) {
+                        onEvent(HomeEvent.RefreshVehicleLocation)
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                if (hasPoint && !mapFailed) {
-                    VehicleLocationMap(
-                        lat = lat!!,
-                        lon = lon!!,
-                        accentColor = palette.accentText.toArgb(),
-                        modifier = Modifier.fillMaxSize(),
-                        onFailed = { mapFailed = true }
+                if (state.locationBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = palette.accentText
                     )
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(palette.accentSoft),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (state.locationBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.5.dp,
-                                    color = palette.accentText
-                                )
-                            } else {
-                                LineIcon("location", palette.accentText, Modifier.size(28.dp))
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            when {
-                                hasPoint -> "地图加载失败，已显示定位信息"
-                                state.locationBusy -> "正在更新车辆位置…"
-                                else -> "暂无车辆定位"
-                            },
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = palette.title,
-                            textAlign = TextAlign.Center
-                        )
-                        if (hasPoint) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                formatLocationCoords(lat!!, lon!!),
-                                fontSize = 12.sp,
-                                color = palette.sub
-                            )
-                        } else if (!state.locationBusy) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "点击右下角按钮刷新定位",
-                                fontSize = 12.sp,
-                                color = palette.sub,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-
-                if (hasPoint) {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 16.dp, bottom = 16.dp, end = 72.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(palette.cardBg.copy(alpha = 0.94f))
-                                .border(1.dp, palette.line, RoundedCornerShape(16.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                LineIcon("location", palette.accentText, Modifier.size(15.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Column {
-                                    Text(
-                                        state.vehicleAddress ?: "车辆当前位置",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.title,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        formatLocationCoords(lat!!, lon!!),
-                                        fontSize = 11.sp,
-                                        color = palette.sub
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (state.locationError != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(16.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.errorBg)
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            state.locationError,
-                            fontSize = 11.sp,
-                            color = palette.errorFg,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(palette.cardBg)
-                        .border(1.dp, palette.line, CircleShape)
-                        .clickable(enabled = !state.locationBusy) {
-                            onEvent(HomeEvent.RefreshVehicleLocation)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (state.locationBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = palette.accentText
-                        )
-                    } else {
-                        LineIcon("refresh", palette.accentText, Modifier.size(18.dp))
-                    }
+                    LineIcon("refresh", palette.accentText, Modifier.size(18.dp))
                 }
             }
         }
@@ -1273,8 +1364,18 @@ private fun VehicleLocationDialog(state: HomeUiState, onEvent: (HomeEvent) -> Un
 @Composable
 private fun QuickControls(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("快捷控制", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        TextButton(onClick = { onEvent(HomeEvent.Refresh) }) { Text("刷新", style = MaterialTheme.typography.labelMedium) }
+        Text(
+            "快捷控制",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = { onEvent(HomeEvent.Refresh) }) {
+            Text(
+                "刷新",
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
     }
     Spacer(Modifier.height(10.dp))
     val locked = state.homeData?.overview?.doorLocked
@@ -1339,7 +1440,9 @@ private fun QuickControls(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             entries.chunked(4).forEach { row ->
@@ -1358,14 +1461,24 @@ private fun QuickControls(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
 }
 
 @Composable
-private fun QuickButton(entry: QuickEntry, onEvent: (HomeEvent) -> Unit, modifier: Modifier = Modifier) {
+private fun QuickButton(
+    entry: QuickEntry,
+    onEvent: (HomeEvent) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val palette = AppTheme.palette
     val tint = entry.tint ?: palette.accentText
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .clickable {
-                entry.event?.let(onEvent) ?: entry.action?.let { onEvent(HomeEvent.ControlRequested(it)) }
+                entry.event?.let(onEvent) ?: entry.action?.let {
+                    onEvent(
+                        HomeEvent.ControlRequested(
+                            it
+                        )
+                    )
+                }
             }
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1435,391 +1548,455 @@ private fun TravelReservationSheet(state: HomeUiState, onEvent: (HomeEvent) -> U
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 4.dp
             ) {
-                Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 10.dp)
-                ) {
-                    Box(
+                Column(Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()) {
+                    Column(
                         Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .width(36.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                    )
-                    Spacer(Modifier.height(14.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "预约出行",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                state.displayName.takeIf { it != "未选择车辆" } ?: "当前车辆",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 10.dp)
+                    ) {
                         Box(
                             Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                .clickable(enabled = !busy) { onEvent(HomeEvent.NewTravelReservation) }
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                "新建预约",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                                .align(Alignment.CenterHorizontally)
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                        )
+                        Spacer(Modifier.height(14.dp))
 
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "预约列表",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            if (draftPlans.isEmpty()) "暂无预约" else "${draftPlans.size} 条",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    if (draftPlans.isEmpty()) {
-                        Box(
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "预约出行",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    state.displayName.takeIf { it != "未选择车辆" } ?: "当前车辆",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                    .clickable(enabled = !busy) { onEvent(HomeEvent.NewTravelReservation) }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    "新建预约",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(sectionColor)
-                                .padding(vertical = 18.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "保存预约后会显示在这里",
-                                style = MaterialTheme.typography.bodySmall,
+                                "预约列表",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                if (draftPlans.isEmpty()) "暂无预约" else "${draftPlans.size} 条",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            draftPlans.forEachIndexed { index, plan ->
-                                TravelPlanCard(
-                                    plan = plan,
-                                    editing = editing == index,
-                                    enabled = !busy,
-                                    onClick = { onEvent(HomeEvent.EditTravelPlan(index)) },
-                                    onDelete = { onEvent(HomeEvent.DeleteTravelPlan(index)) }
+                        Spacer(Modifier.height(6.dp))
+                        if (draftPlans.isEmpty()) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(sectionColor)
+                                    .padding(vertical = 18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "保存预约后会显示在这里",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                draftPlans.forEachIndexed { index, plan ->
+                                    TravelPlanCard(
+                                        plan = plan,
+                                        editing = editing == index,
+                                        enabled = !busy,
+                                        onClick = { onEvent(HomeEvent.EditTravelPlan(index)) },
+                                        onDelete = { onEvent(HomeEvent.DeleteTravelPlan(index)) }
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "出发时间",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (editing != null) {
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                "编辑预约",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                "出发时间",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
                             )
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = sectionColor)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                TimeStepper("时", draft.hour, Modifier.weight(1f), enabled = !busy) { delta ->
-                                    update(draft.copy(hour = ((draft.hour + delta) % 24 + 24) % 24))
-                                }
+                            if (editing != null) {
                                 Text(
-                                    ":",
-                                    fontSize = 26.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                )
-                                TimeStepper("分", draft.minute, Modifier.weight(1f), enabled = !busy) { delta ->
-                                    update(draft.copy(minute = ((draft.minute + delta * 5) % 60 + 60) % 60))
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Box(Modifier.fillMaxWidth().height(0.5.dp).background(lineColor))
-                            Spacer(Modifier.height(10.dp))
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "重复日期",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    draft.cycleLabel,
+                                    "编辑预约",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                (1..7).forEach { day ->
-                                    val selected = day in draft.cycle
-                                    ChoiceChip(
-                                        TravelReservation.WEEKDAY_LABELS[day - 1],
-                                        selected = selected,
-                                        enabled = !busy,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        if (selected && draft.cycle.size <= 1) return@ChoiceChip
-                                        val next = if (selected) draft.cycle - day else draft.cycle + day
-                                        update(draft.copy(cycle = next.sorted()))
-                                    }
-                                }
-                            }
-                            Text(
-                                "至少选择一天，全部选择表示每天",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
                         }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        "舒适功能",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 2.dp)
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = sectionColor)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "空调",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        if (draft.airOn) "到点自动开启并调至设定温度" else "预约时不开启空调",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = draft.airOn,
-                                    onCheckedChange = { update(draft.copy(airOn = it)) },
-                                    enabled = !busy
-                                )
-                            }
-                            if (draft.airOn) {
-                                Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = sectionColor)
+                        ) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                            ) {
                                 Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    StepButton("−", enabled = !busy && draft.temperature > 16) {
-                                        update(draft.copy(temperature = draft.temperature - 1))
-                                    }
-                                    Column(
+                                    TimeStepper(
+                                        "时",
+                                        draft.hour,
                                         Modifier.weight(1f),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
+                                        enabled = !busy
+                                    ) { delta ->
+                                        update(draft.copy(hour = ((draft.hour + delta) % 24 + 24) % 24))
+                                    }
+                                    Text(
+                                        ":",
+                                        fontSize = 26.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+                                    TimeStepper(
+                                        "分",
+                                        draft.minute,
+                                        Modifier.weight(1f),
+                                        enabled = !busy
+                                    ) { delta ->
+                                        update(draft.copy(minute = ((draft.minute + delta * 5) % 60 + 60) % 60))
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Box(Modifier
+                                    .fillMaxWidth()
+                                    .height(0.5.dp)
+                                    .background(lineColor))
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "重复日期",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        draft.cycleLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    (1..7).forEach { day ->
+                                        val selected = day in draft.cycle
+                                        ChoiceChip(
+                                            TravelReservation.WEEKDAY_LABELS[day - 1],
+                                            selected = selected,
+                                            enabled = !busy,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            if (selected && draft.cycle.size <= 1) return@ChoiceChip
+                                            val next =
+                                                if (selected) draft.cycle - day else draft.cycle + day
+                                            update(draft.copy(cycle = next.sorted()))
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "至少选择一天，全部选择表示每天",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            "舒适功能",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = sectionColor)
+                        ) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
                                         Text(
-                                            "${draft.temperature}℃",
-                                            fontSize = 24.sp,
+                                            "空调",
+                                            style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Medium
                                         )
                                         Text(
-                                            "设定温度 · 16–32℃",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            if (draft.airOn) "到点自动开启并调至设定温度" else "预约时不开启空调",
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    StepButton("+", enabled = !busy && draft.temperature < 32) {
-                                        update(draft.copy(temperature = draft.temperature + 1))
+                                    Switch(
+                                        checked = draft.airOn,
+                                        onCheckedChange = { update(draft.copy(airOn = it)) },
+                                        enabled = !busy
+                                    )
+                                }
+                                if (draft.airOn) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        StepButton("−", enabled = !busy && draft.temperature > 16) {
+                                            update(draft.copy(temperature = draft.temperature - 1))
+                                        }
+                                        Column(
+                                            Modifier.weight(1f),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                "${draft.temperature}℃",
+                                                fontSize = 24.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            Text(
+                                                "设定温度 · 16–32℃",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        StepButton("+", enabled = !busy && draft.temperature < 32) {
+                                            update(draft.copy(temperature = draft.temperature + 1))
+                                        }
                                     }
                                 }
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Box(Modifier.fillMaxWidth().height(0.5.dp).background(lineColor))
-                            Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(12.dp))
+                                Box(Modifier
+                                    .fillMaxWidth()
+                                    .height(0.5.dp)
+                                    .background(lineColor))
+                                Spacer(Modifier.height(12.dp))
 
-                            Text(
-                                "主驾座椅",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ChoiceChip(
-                                    "关闭",
-                                    selected = draft.seatLevel == 0,
-                                    enabled = !busy,
-                                    modifier = Modifier.weight(1f)
-                                ) { update(draft.copy(seatLevel = 0)) }
-                                ChoiceChip(
-                                    "加热",
-                                    selected = draft.seatLevel > 0 && draft.seatMode == SeatMode.HEAT,
-                                    enabled = !busy,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    val level = if (draft.seatLevel > 0 && draft.seatMode == SeatMode.HEAT) draft.seatLevel else 2
-                                    update(draft.copy(seatMode = SeatMode.HEAT, seatLevel = level))
-                                }
-                                ChoiceChip(
-                                    "通风",
-                                    selected = draft.seatLevel > 0 && draft.seatMode == SeatMode.AIRY,
-                                    enabled = !busy,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    val level = if (draft.seatLevel > 0 && draft.seatMode == SeatMode.AIRY) draft.seatLevel else 2
-                                    update(draft.copy(seatMode = SeatMode.AIRY, seatLevel = level))
-                                }
-                            }
-                            if (draft.seatLevel > 0) {
+                                Text(
+                                    "主驾座椅",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium
+                                )
                                 Spacer(Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    (1..3).forEach { level ->
-                                        ChoiceChip(
-                                            "$level 档",
-                                            selected = draft.seatLevel == level,
-                                            enabled = !busy,
-                                            modifier = Modifier.weight(1f)
-                                        ) { update(draft.copy(seatLevel = level)) }
+                                    ChoiceChip(
+                                        "关闭",
+                                        selected = draft.seatLevel == 0,
+                                        enabled = !busy,
+                                        modifier = Modifier.weight(1f)
+                                    ) { update(draft.copy(seatLevel = 0)) }
+                                    ChoiceChip(
+                                        "加热",
+                                        selected = draft.seatLevel > 0 && draft.seatMode == SeatMode.HEAT,
+                                        enabled = !busy,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        val level =
+                                            if (draft.seatLevel > 0 && draft.seatMode == SeatMode.HEAT) draft.seatLevel else 2
+                                        update(
+                                            draft.copy(
+                                                seatMode = SeatMode.HEAT,
+                                                seatLevel = level
+                                            )
+                                        )
+                                    }
+                                    ChoiceChip(
+                                        "通风",
+                                        selected = draft.seatLevel > 0 && draft.seatMode == SeatMode.AIRY,
+                                        enabled = !busy,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        val level =
+                                            if (draft.seatLevel > 0 && draft.seatMode == SeatMode.AIRY) draft.seatLevel else 2
+                                        update(
+                                            draft.copy(
+                                                seatMode = SeatMode.AIRY,
+                                                seatLevel = level
+                                            )
+                                        )
                                     }
                                 }
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Box(Modifier.fillMaxWidth().height(0.5.dp).background(lineColor))
-                            Spacer(Modifier.height(12.dp))
+                                if (draft.seatLevel > 0) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        (1..3).forEach { level ->
+                                            ChoiceChip(
+                                                "$level 档",
+                                                selected = draft.seatLevel == level,
+                                                enabled = !busy,
+                                                modifier = Modifier.weight(1f)
+                                            ) { update(draft.copy(seatLevel = level)) }
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Box(Modifier
+                                    .fillMaxWidth()
+                                    .height(0.5.dp)
+                                    .background(lineColor))
+                                Spacer(Modifier.height(12.dp))
 
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "前除霜",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        "到点开启前挡风玻璃除霜",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "前除霜",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            "到点开启前挡风玻璃除霜",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = draft.frontDefrost,
+                                        onCheckedChange = { update(draft.copy(frontDefrost = it)) },
+                                        enabled = !busy
                                     )
                                 }
-                                Switch(
-                                    checked = draft.frontDefrost,
-                                    onCheckedChange = { update(draft.copy(frontDefrost = it)) },
-                                    enabled = !busy
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        Surface(shape = RoundedCornerShape(14.dp), color = sectionColor) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    if (editing != null) "更新后" else "将保存",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    draft.summary(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                    }
 
-                    Spacer(Modifier.height(14.dp))
-                    Surface(shape = RoundedCornerShape(14.dp), color = sectionColor) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    if (travelError != null) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
                             Text(
-                                if (editing != null) "更新后" else "将保存",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                draft.summary(),
+                                travelError,
                                 style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                             )
                         }
                     }
-
-                    Spacer(Modifier.height(12.dp))
-                }
-                if (travelError != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.errorContainer
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 10.dp, bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            travelError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                        )
-                    }
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 10.dp, bottom = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { onEvent(HomeEvent.DismissTravelReservation) },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(vertical = 12.dp)
-                    ) { Text("取消") }
-                    Button(
-                        onClick = { onEvent(HomeEvent.SubmitTravelReservation) },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1.5f),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(vertical = 12.dp)
-                    ) {
-                        if (busy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = { onEvent(HomeEvent.DismissTravelReservation) },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(vertical = 12.dp)
+                        ) { Text("取消") }
+                        Button(
+                            onClick = { onEvent(HomeEvent.SubmitTravelReservation) },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1.5f),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(vertical = 12.dp)
+                        ) {
+                            if (busy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(if (editing != null) "更新预约" else "保存预约")
                         }
-                        Text(if (editing != null) "更新预约" else "保存预约")
                     }
-                }
                 }
             }
         }
@@ -1969,11 +2146,17 @@ private fun TyrePressureCard(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("胎压监测", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Text(
+                    "胎压监测",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     summary.detail,
@@ -1985,15 +2168,21 @@ private fun TyrePressureCard(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
             Spacer(Modifier.width(8.dp))
             TyreStatusPill(summary.label, summary.abnormal)
             Spacer(Modifier.width(6.dp))
-            LineIcon("chevron_right", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(18.dp))
+            LineIcon(
+                "chevron_right",
+                MaterialTheme.colorScheme.onSurfaceVariant,
+                Modifier.size(18.dp)
+            )
         }
     }
 }
 
 @Composable
 private fun TyreStatusPill(label: String, abnormal: Boolean) {
-    val container = if (abnormal) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-    val content = if (abnormal) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+    val container =
+        if (abnormal) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
+    val content =
+        if (abnormal) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
     Box(
         Modifier
             .clip(RoundedCornerShape(999.dp))
@@ -2045,7 +2234,9 @@ private fun CommandLogScreen(state: HomeUiState, onEvent: (HomeEvent) -> Unit) {
     ) { innerPadding ->
         if (logs.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2109,7 +2300,9 @@ private fun CommandLogRow(entry: CommandLogEntry) {
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             verticalAlignment = Alignment.Top
         ) {
             Box(
@@ -2150,7 +2343,11 @@ private fun CommandLogRow(entry: CommandLogEntry) {
                         .background(tint.copy(alpha = 0.12f))
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Text(entry.statusLabel, style = MaterialTheme.typography.labelSmall, color = tint)
+                    Text(
+                        entry.statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tint
+                    )
                 }
             }
         }
@@ -2158,7 +2355,8 @@ private fun CommandLogRow(entry: CommandLogEntry) {
 }
 
 private fun logTimeLabel(at: Long): String =
-    Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+    Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("HH:mm"))
 
 /** 消息中心分组标题：今天 / 昨天 / 具体日期。 */
 private fun logDayLabel(at: Long): String {
@@ -2223,20 +2421,34 @@ private fun TyreDetailsScreen(state: HomeUiState, onEvent: (HomeEvent) -> Unit) 
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("当前状态", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                        Text(
+                            "当前状态",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium
+                        )
                         Spacer(Modifier.height(4.dp))
-                        Text(summary.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            summary.detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     TyreStatusPill(summary.label, summary.abnormal)
                 }
             }
 
             Spacer(Modifier.height(18.dp))
-            Text("四轮读数", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(
+                "四轮读数",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium
+            )
             Spacer(Modifier.height(12.dp))
 
             tyres.chunked(2).forEach { row ->
@@ -2253,7 +2465,11 @@ private fun TyreDetailsScreen(state: HomeUiState, onEvent: (HomeEvent) -> Unit) 
             }
             state.error?.let {
                 Spacer(Modifier.height(12.dp))
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
     }
@@ -2262,7 +2478,8 @@ private fun TyreDetailsScreen(state: HomeUiState, onEvent: (HomeEvent) -> Unit) 
 @Composable
 private fun TyreDetailCard(tyre: TyreInfo, modifier: Modifier = Modifier) {
     val abnormal = isTyreAbnormal(tyre)
-    val valueColor = if (abnormal) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val valueColor =
+        if (abnormal) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(22.dp),
@@ -2272,7 +2489,11 @@ private fun TyreDetailCard(tyre: TyreInfo, modifier: Modifier = Modifier) {
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tyre.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Text(
+                    tyre.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
                 Spacer(Modifier.weight(1f))
                 if (abnormal) TyreStatusPill("异常", true)
             }
@@ -2372,25 +2593,28 @@ private val MineDangerText: Color
 private fun MineScreen(
     session: AuthSession,
     vin: String,
+    state: HomeUiState,
+    onEvent: (HomeEvent) -> Unit,
     onLogout: () -> Unit,
     onOpenWidgets: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var avatar by remember { mutableStateOf(loadAvatarBitmap(context)) }
-    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val saved = withContext(Dispatchers.IO) { saveAvatar(context, uri) }
-                if (saved) {
-                    avatar = withContext(Dispatchers.IO) { loadAvatarBitmap(context) }
-                    Toast.makeText(context, "头像已更新", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "头像设置失败，请重试", Toast.LENGTH_SHORT).show()
+    val pickAvatar =
+        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) { saveAvatar(context, uri) }
+                    if (saved) {
+                        avatar = withContext(Dispatchers.IO) { loadAvatarBitmap(context) }
+                        Toast.makeText(context, "头像已更新", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "头像设置失败，请重试", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
-    }
     val palette = AppTheme.palette
     Box(
         modifier = Modifier
@@ -2413,145 +2637,139 @@ private fun MineScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
         ) {
-        Spacer(Modifier.height(16.dp))
-        Text("我的", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MineTitle)
-        Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(16.dp))
+            Text("我的", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MineTitle)
+            Spacer(Modifier.height(2.dp))
 //        Text("账号与桌面小组件", fontSize = 12.sp, color = MineSub)
-        Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
-        // 账号信息卡片：白底圆角卡 + 渐变头像，延续登录页的视觉语言。
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(palette.cardBg)
-                .border(1.dp, palette.line, RoundedCornerShape(24.dp))
-                .padding(18.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(palette.gradientStart, palette.gradientEnd)
-                            )
-                        )
-                        .clickable { pickAvatar.launch("image/*") },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val avatarBitmap = avatar
-                    if (avatarBitmap != null) {
-                        Image(
-                            bitmap = avatarBitmap,
-                            contentDescription = "头像",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        LineIcon("user", Color.White, Modifier.size(26.dp))
-                    }
+            // 账号信息卡片：白底圆角卡 + 渐变头像，延续登录页的视觉语言。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(palette.cardBg)
+                    .border(1.dp, palette.line, RoundedCornerShape(24.dp))
+                    .padding(18.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(3.dp)
-                            .size(19.dp)
-                            .clip(CircleShape)
-                            .background(palette.cardBg),
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(palette.gradientStart, palette.gradientEnd)
+                                )
+                            )
+                            .clickable { pickAvatar.launch("image/*") },
                         contentAlignment = Alignment.Center
                     ) {
+                        val avatarBitmap = avatar
+                        if (avatarBitmap != null) {
+                            Image(
+                                bitmap = avatarBitmap,
+                                contentDescription = "头像",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            LineIcon("user", Color.White, Modifier.size(26.dp))
+                        }
                         Box(
                             modifier = Modifier
-                                .size(17.dp)
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(19.dp)
                                 .clip(CircleShape)
-                                .background(palette.accentSoft),
+                                .background(palette.cardBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            LineIcon("camera", palette.accentText, Modifier.size(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(17.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.accentSoft),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LineIcon("camera", palette.accentText, Modifier.size(10.dp))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            maskPhone(session.phone),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.accentSoft)
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                if (session.loginMode == LoginMode.PASSWORD) "密码登录" else "验证码登录",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.accentText
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        maskPhone(session.phone),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(5.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(palette.accentSoft)
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                    ) {
+                Spacer(Modifier.height(16.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(palette.line)
+                )
+                Spacer(Modifier.height(13.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("设备 ID", fontSize = 10.sp, color = palette.sub)
+                        Spacer(Modifier.height(3.dp))
                         Text(
-                            if (session.loginMode == LoginMode.PASSWORD) "密码登录" else "验证码登录",
-                            fontSize = 10.sp,
+                            session.deviceId.take(12) + if (session.deviceId.length > 12) "…" else "",
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = palette.accentText
+                            color = palette.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .padding(horizontal = 12.dp)
+                            .width(1.dp)
+                            .height(30.dp)
+                            .background(palette.line)
+                    )
+                    Column(Modifier.weight(1.1f)) {
+                        Text("会话续期", fontSize = 10.sp, color = palette.sub)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            if (session.canRenew) "已开启 · 到期自动续期" else "未开启 · 到期需重新登录",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(palette.line)
-            )
-            Spacer(Modifier.height(13.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("设备 ID", fontSize = 10.sp, color = palette.sub)
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        session.deviceId.take(12) + if (session.deviceId.length > 12) "…" else "",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Box(
-                    Modifier
-                        .padding(horizontal = 12.dp)
-                        .width(1.dp)
-                        .height(30.dp)
-                        .background(palette.line)
-                )
-                Column(Modifier.weight(1.1f)) {
-                    Text("会话续期", fontSize = 10.sp, color = palette.sub)
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        if (session.canRenew) "已开启 · 到期自动续期" else "未开启 · 到期需重新登录",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
 
-        Spacer(Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                "车辆信息",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MineTitle,
-                    modifier = Modifier.weight(1f)
-                )
-                Text("当前绑定车辆", fontSize = 11.sp, color = MineSub)
-            }
+            Spacer(Modifier.height(20.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) { }
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier
@@ -2561,7 +2779,7 @@ private fun MineScreen(
                     .border(1.dp, palette.line, RoundedCornerShape(24.dp))
                     .clickable(enabled = vin.isNotBlank()) {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
-                            as? android.content.ClipboardManager
+                                as? android.content.ClipboardManager
                         clipboard?.setPrimaryClip(
                             android.content.ClipData.newPlainText("VIN", vin)
                         )
@@ -2600,53 +2818,125 @@ private fun MineScreen(
                             .background(MineAccentSoft)
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Text("复制", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MineAccentText)
+                        Text(
+                            "复制",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MineAccentText
+                        )
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            val tripEnabled = state.tripRecordEnabled
+            val tripCanToggle =
+                tripEnabled != null && !state.tripRecordBusy && !state.tripRecordLoading
+            val tripCanRetry = !tripCanToggle && !state.tripRecordLoading &&
+                    (state.tripRecordError != null || tripEnabled == null)
+            val tripSubtitle = when {
+                state.tripRecordLoading && tripEnabled == null -> "正在读取开关状态…"
+                state.tripRecordBusy ->
+                    if (tripEnabled == true) "正在关闭行程记录…" else "正在开启行程记录…"
 
-        Spacer(Modifier.height(22.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                "小组件",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MineTitle,
-                modifier = Modifier.weight(1f)
-            )
-            Text("全部添加到桌面", fontSize = 11.sp, color = MineSub)
-        }
-        Spacer(Modifier.height(10.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(palette.cardBg)
-                .border(1.dp, palette.line, RoundedCornerShape(24.dp))
-        ) {
-            MineMenuRow(
-                icon = "widget",
-                title = "增加小组件",
-                subtitle = "车况 · 状态条 · 快捷动作 添加到桌面",
-                tag = "5 种",
-                onClick = onOpenWidgets
-            )
-        }
+                state.tripRecordError != null && tripEnabled == null ->
+                    "${state.tripRecordError}，点击重试"
 
-        Spacer(Modifier.height(24.dp))
-        OutlinedButton(
-            onClick = onLogout,
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, MineDangerBorder),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = MineCardBg,
-                contentColor = MineDangerText
-            )
-        ) {
-            Text("退出登录", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        }
-        Spacer(Modifier.height(28.dp))
+                state.tripRecordError != null -> state.tripRecordError
+                tripEnabled == true -> "已开启 · 自动记录车辆当前行程"
+                tripEnabled == false -> "已关闭 · 不再记录新的行程"
+                else -> "点击读取当前开关状态"
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(palette.cardBg)
+                    .border(1.dp, palette.line, RoundedCornerShape(24.dp))
+                    .clickable(enabled = tripCanToggle || tripCanRetry) {
+                        if (tripCanToggle) {
+                            onEvent(HomeEvent.ToggleTripRecord(tripEnabled != true))
+                        } else {
+                            onEvent(HomeEvent.LoadTripRecordState)
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(MineAccentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LineIcon("route", MineAccentText, Modifier.size(21.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "行程控制",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MineTitle
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        tripSubtitle,
+                        fontSize = 11.sp,
+                        color = if (state.tripRecordError != null) MineDangerText else MineSub,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                if (state.tripRecordBusy || (state.tripRecordLoading && tripEnabled == null)) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = MineAccentText,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Switch(
+                        checked = tripEnabled == true,
+                        onCheckedChange = null,
+                        enabled = tripEnabled != null && !state.tripRecordLoading
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(palette.cardBg)
+                    .border(1.dp, palette.line, RoundedCornerShape(24.dp))
+            ) {
+                MineMenuRow(
+                    icon = "widget",
+                    title = "增加小组件",
+                    subtitle = "车况 · 状态条 · 快捷动作 添加到桌面",
+                    tag = "5 种",
+                    onClick = onOpenWidgets
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+            OutlinedButton(
+                onClick = onLogout,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MineDangerBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MineCardBg,
+                    contentColor = MineDangerText
+                )
+            ) {
+                Text("退出登录", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.height(28.dp))
         }
     }
 }
@@ -2751,7 +3041,8 @@ private fun MineMenuRow(
     }
 }
 
-private fun round(value: Double): String = if (value % 1.0 == 0.0) value.toLong().toString() else String.format("%.1f", value)
+private fun round(value: Double): String =
+    if (value % 1.0 == 0.0) value.toLong().toString() else String.format("%.1f", value)
 
 private fun maskPhone(phone: String): String =
     if (phone.length >= 7) "${phone.take(3)}****${phone.takeLast(4)}" else phone

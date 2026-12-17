@@ -88,6 +88,19 @@ data class VehicleOverview(
     val rangeCltcKm: Double? = null,
     val energyPercent: Double? = null,
     val isEnergyBattery: Boolean = true,
+    /** 是否正在充电（实时车况 chargingFlag=1）；null 表示平台未给出。 */
+    val charging: Boolean? = null,
+    /** 充电枪是否连接（chargingGun=1）；null 表示平台未给出。 */
+    val chargingGunConnected: Boolean? = null,
+    /** 剩余充电时间（分钟），来自 remainingCharge；无效/未知时为 null。 */
+    val chargingRemainingMinutes: Int? = null,
+    /** 充电功率（kW）：优先 instRegenPower，缺失时由总电压×总电流估算。 */
+    val chargingPowerKw: Double? = null,
+    val chargingVoltageV: Double? = null,
+    /** 充电电流绝对值（A）。 */
+    val chargingCurrentA: Double? = null,
+    /** 车况快照更新时间（HH:mm），来自服务端 time 字段。 */
+    val updatedAt: String? = null,
     val odometerKm: Double? = null,
     val doorLocked: Boolean? = null,
     /** 四门车窗是否全部关闭；null 表示平台未给出或状态码未识别。 */
@@ -241,6 +254,23 @@ class VehicleRepository(
 
     suspend fun permissions(vin: String): String = io {
         pretty(client.permissions(vin))
+    }
+
+    /** 行程记录开关：读取车云当前行驶记录开关（switchState）。 */
+    suspend fun tripRecordState(vin: String): Boolean = io {
+        val raw = client.queryNtspVehicle(vin, "/asd/v1/vehicle/drive/record/state") as? JSONObject
+            ?: throw CheryException("protocol")
+        when (raw.opt("switchState")?.toString()) {
+            "1" -> true
+            "0" -> false
+            else -> throw CheryException("protocol")
+        }
+    }
+
+    /** 行程记录开关：1 开启、0 关闭当前行程记录。 */
+    suspend fun setTripRecordEnabled(vin: String, enabled: Boolean) = io {
+        client.setTripRecordSwitch(vin, enabled)
+        Unit
     }
 
     /**
@@ -680,6 +710,12 @@ class VehicleRepository(
                 "unsupported" -> "当前车辆或平台不支持该功能"
                 "uncertain", "timeout" -> "指令状态未确认，请勿重复发送"
                 "network", "transport" -> "网络异常，请稍后重试"
+                "business" -> when (error.code) {
+                    // 车云明确拒绝：账号/车辆未开通该远程控制权限（如部分车型无前挡风玻璃加热）。
+                    "A08980" -> "当前车辆或账号无此操作权限（A08980）"
+                    "S0503" -> "车云系统繁忙，请稍后重试（S0503）"
+                    else -> "SDK 错误（business）${error.code.takeIf { it.isNotEmpty() }?.let { "：$it" } ?: ""}"
+                }
                 else -> "SDK 错误（${error.kind}）${error.code.takeIf { it.isNotEmpty() }?.let { "：$it" } ?: ""}"
             }
 
@@ -800,6 +836,26 @@ class VehicleRepository(
             val longitude = readSigned(raw, "lon", "lng", "longitude", "carLon")
                 ?.takeIf { it in -180.0..180.0 }
 
+            // 充电状态：实测充电中 chargingGun=1、chargingFlag=1，remainingCharge 按分钟递减；
+            // 电压/电流带符号（充电时 totalCurrent 为负），功率优先取 instRegenPower。
+            val charging = readCode(raw, "chargingFlag")?.let { it == 1 }
+            val chargingGunConnected = readCode(raw, "chargingGun")?.let { it == 1 }
+            val remainingCharge = readNumber(raw, "remainingCharge")
+                ?.toInt()
+                ?.takeIf { it > 0 && it < 100000 }
+            val chargingVoltage = readNumber(raw, "totalVoltage")?.takeIf { it > 0.0 }
+            val chargingCurrentRaw = readSigned(raw, "totalCurrent")
+            val chargingCurrent = chargingCurrentRaw?.let { kotlin.math.abs(it) }
+            val chargingPower = readNumber(raw, "instRegenPower")?.takeIf { it > 0.0 }
+                ?: if (chargingVoltage != null && chargingCurrentRaw != null) {
+                    kotlin.math.abs(chargingVoltage * chargingCurrentRaw) / 1000.0
+                } else {
+                    null
+                }
+            val updatedAt = raw.optString("time")
+                .takeIf { it.length >= 16 && it[10] == ' ' }
+                ?.substring(11, 16)
+
             return VehicleOverview(
                 // 实测本车（T1Q-BEV）：mileageSurplus 恒为 0（燃油续航位），真实剩余续航在
                 // comprehensiveMileage（188）；comprehensiveMileageCltc（402）是满电标称 CLTC。
@@ -824,6 +880,13 @@ class VehicleRepository(
                 ),
                 energyPercent = energy,
                 isEnergyBattery = battery != null,
+                charging = charging,
+                chargingGunConnected = chargingGunConnected,
+                chargingRemainingMinutes = remainingCharge,
+                chargingPowerKw = chargingPower,
+                chargingVoltageV = chargingVoltage,
+                chargingCurrentA = chargingCurrent,
+                updatedAt = updatedAt,
                 odometerKm = readNumber(raw, "odometer"),
                 doorLocked = locked,
                 windowsClosed = windowsClosed,
