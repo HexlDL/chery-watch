@@ -104,6 +104,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.hexl.chery.watch.ui.theme.AppTheme
+import com.hexl.chery.watch.ui.theme.DialogSystemBars
 
 enum class HomeTab { HOME, TRIPS, MINE }
 
@@ -1076,6 +1077,7 @@ private fun VehicleLocationDialog(state: HomeUiState, onEvent: (HomeEvent) -> Un
             decorFitsSystemWindows = false
         )
     ) {
+        DialogSystemBars()
         Column(
             modifier = Modifier
                 .fillMaxSize()

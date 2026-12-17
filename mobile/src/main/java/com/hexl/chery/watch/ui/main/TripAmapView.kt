@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -35,12 +36,15 @@ import com.amap.api.maps2d.model.LatLngBounds
 import com.amap.api.maps2d.model.MarkerOptions
 import com.amap.api.maps2d.model.PolylineOptions
 import com.hexl.chery.watch.data.TripPoint
+import com.hexl.chery.watch.ui.map.amapColor
+import com.hexl.chery.watch.ui.map.applyAmapMapTheme
 import kotlinx.coroutines.delay
 
 /**
  * 行程轨迹高德地图（Android 2D SDK，纯 Java 实现，不携带原生 .so）。
  *
  * - 底图使用高德地图，轨迹/起终点直接叠加在真实路网上；
+ * - 深色模式通过滤镜把底图转为暗色，并同步重绘轨迹/标记颜色（见 AmapTheme.kt）；
  * - 超过 [LOAD_TIMEOUT_MS] 仍未加载完成或初始化异常时回调 [onFailed]，由外层回退到本地 Canvas 轨迹。
  */
 @Composable
@@ -55,10 +59,12 @@ internal fun TripAmapView(
     onFailed: () -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val dark = isSystemInDarkTheme()
     val latestOnFailed by rememberUpdatedState(onFailed)
     val latestActive by rememberUpdatedState(active)
     val mapViewRef = remember { mutableStateOf<MapView?>(null) }
     val resetActionRef = remember { mutableStateOf<(() -> Unit)?>(null) }
+    val restyleRef = remember { mutableStateOf<TripMapActions?>(null) }
     val watermarkHiderRef = remember { mutableStateOf<ViewTreeObserver.OnPreDrawListener?>(null) }
     var mapReady by remember { mutableStateOf(false) }
     val disposed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
@@ -82,6 +88,13 @@ internal fun TripAmapView(
     LaunchedEffect(resetKey) {
         if (resetKey > 0) {
             runCatching { resetActionRef.value?.invoke() }
+        }
+    }
+
+    // 深浅模式或配色变化时，不重建地图，仅按新配色重绘轨迹与标记（相机位置保持不变）。
+    LaunchedEffect(mapReady, dark, accentColor, startColor, endColor) {
+        if (mapReady) {
+            runCatching { restyleRef.value?.restyle(dark, accentColor, startColor, endColor) }
         }
     }
 
@@ -132,19 +145,22 @@ internal fun TripAmapView(
                     mapView.onCreate(Bundle())
                     mapViewRef.value = mapView
                     watermarkHiderRef.value = attachWatermarkHider(mapView)
+                    applyAmapMapTheme(mapView, dark)
                     if (latestActive && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         mapView.onResume()
                     }
-                    val fitCamera = setupMap(
+                    val actions = setupMap(
                         mapView = mapView,
                         points = validPoints,
                         accentColor = accentColor,
                         startColor = startColor,
                         endColor = endColor,
+                        dark = dark,
                         onLoaded = { mapReady = true },
                         onError = { latestOnFailed() }
                     )
-                    resetActionRef.value = fitCamera
+                    resetActionRef.value = actions?.fitCamera
+                    restyleRef.value = actions
                     mapView
                 } catch (t: Throwable) {
                     Handler(Looper.getMainLooper()).post { latestOnFailed() }
@@ -152,10 +168,18 @@ internal fun TripAmapView(
                         visibility = View.GONE
                     }
                 }
+            },
+            update = { mapView ->
+                applyAmapMapTheme(mapView, dark)
             }
         )
     }
 }
+
+private class TripMapActions(
+    val fitCamera: () -> Unit,
+    val restyle: (Boolean, Int, Int, Int) -> Unit
+)
 
 private fun setupMap(
     mapView: MapView,
@@ -163,9 +187,10 @@ private fun setupMap(
     accentColor: Int,
     startColor: Int,
     endColor: Int,
+    dark: Boolean,
     onLoaded: () -> Unit,
     onError: () -> Unit
-): (() -> Unit)? {
+): TripMapActions? {
     val context = mapView.context
     val density = context.resources.displayMetrics.density
     val latLngs = points.map { LatLng(it.lat, it.lon) }
@@ -182,39 +207,10 @@ private fun setupMap(
             setZoomGesturesEnabled(true)
         }
 
-        // 先画一层白色描边做底，再叠主色轨迹，保证在深浅底图上都清晰。
-        aMap.addPolyline(
-            PolylineOptions()
-                .addAll(latLngs)
-                .width(18f)
-                .color(0xFFFFFFFF.toInt())
-                .zIndex(1f)
-        )
-        aMap.addPolyline(
-            PolylineOptions()
-                .addAll(latLngs)
-                .width(10f)
-                .color(accentColor)
-                .zIndex(2f)
-        )
-
-        val markerRadiusPx = (7f * density).toInt().coerceAtLeast(18)
-        val startIcon = circleMarker(markerRadiusPx, startColor)
-        val endIcon = circleMarker(markerRadiusPx, endColor)
-        aMap.addMarker(
-            MarkerOptions()
-                .position(latLngs.first())
-                .icon(startIcon)
-                .anchor(0.5f, 0.5f)
-                .zIndex(10f)
-        )
-        aMap.addMarker(
-            MarkerOptions()
-                .position(latLngs.last())
-                .icon(endIcon)
-                .anchor(0.5f, 0.5f)
-                .zIndex(10f)
-        )
+        val drawTrack: (Boolean, Int, Int, Int) -> Unit = { isDark, accent, start, end ->
+            drawTrack(aMap, latLngs, accent, start, end, isDark, density)
+        }
+        drawTrack(dark, accentColor, startColor, endColor)
 
         val fitCamera = {
             try {
@@ -238,14 +234,61 @@ private fun setupMap(
         }
         // 个别机型地图已首帧渲染但未回调 loaded 时，提前适配一次视野。
         mapView.postDelayed({ runCatching { fitCamera() } }, 600)
-        return fitCamera
+        return TripMapActions(fitCamera = fitCamera, restyle = drawTrack)
     } catch (t: Throwable) {
         onError()
     }
     return null
 }
 
-private fun circleMarker(radiusPx: Int, fillColor: Int): BitmapDescriptor {
+/** 重绘轨迹与起终点标记；深色模式下颜色经 [amapColor] 反算，保证滤镜后仍为设计色。 */
+private fun drawTrack(
+    aMap: AMap,
+    latLngs: List<LatLng>,
+    accentColor: Int,
+    startColor: Int,
+    endColor: Int,
+    dark: Boolean,
+    density: Float
+) {
+    aMap.clear()
+    // 先画一层描边做底，再叠主色轨迹，保证在深浅底图上都清晰。
+    aMap.addPolyline(
+        PolylineOptions()
+            .addAll(latLngs)
+            .width(18f)
+            .color(amapColor(0xFFFFFFFF.toInt(), dark))
+            .zIndex(1f)
+    )
+    aMap.addPolyline(
+        PolylineOptions()
+            .addAll(latLngs)
+            .width(10f)
+            .color(amapColor(accentColor, dark))
+            .zIndex(2f)
+    )
+
+    val ringColor = amapColor(0xFFFFFFFF.toInt(), dark)
+    val markerRadiusPx = (7f * density).toInt().coerceAtLeast(18)
+    val startIcon = circleMarker(markerRadiusPx, amapColor(startColor, dark), ringColor)
+    val endIcon = circleMarker(markerRadiusPx, amapColor(endColor, dark), ringColor)
+    aMap.addMarker(
+        MarkerOptions()
+            .position(latLngs.first())
+            .icon(startIcon)
+            .anchor(0.5f, 0.5f)
+            .zIndex(10f)
+    )
+    aMap.addMarker(
+        MarkerOptions()
+            .position(latLngs.last())
+            .icon(endIcon)
+            .anchor(0.5f, 0.5f)
+            .zIndex(10f)
+    )
+}
+
+private fun circleMarker(radiusPx: Int, fillColor: Int, ringColor: Int): BitmapDescriptor {
     val size = radiusPx * 2
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)
@@ -253,7 +296,7 @@ private fun circleMarker(radiusPx: Int, fillColor: Int): BitmapDescriptor {
     val center = radiusPx.toFloat()
     val border = (radiusPx / 4f).coerceAtLeast(2f)
     paint.style = Paint.Style.FILL
-    paint.color = 0xFFFFFFFF.toInt()
+    paint.color = ringColor
     canvas.drawCircle(center, center, center, paint)
     paint.color = fillColor
     canvas.drawCircle(center, center, (center - border).coerceAtLeast(1f), paint)

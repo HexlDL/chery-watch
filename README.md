@@ -71,7 +71,7 @@
 | 架构 | MVVM + StateFlow + Coroutines |
 | 网络 | Retrofit + OkHttp + Gson |
 | 安全存储 | AndroidX Security Crypto |
-| 地图 | 高德 Android 2D 地图 SDK `6.0.0`（纯 Java，无原生 .so） |
+| 地图 | 高德 Android 2D 地图 SDK `6.0.0`（纯 Java，无原生 .so）；深色模式通过滤镜转为夜间底图 |
 | 构建 | AGP 9.5.3 / Gradle 9.6.0 / JDK 21 |
 
 - 手机端 `minSdk 32`、`compileSdk / targetSdk 37`，包名 `com.hexl.chery.watch`
@@ -129,6 +129,7 @@ STSP_APP_SECRET=你的 STSP app_secret
 ## 说明与限制
 
 - 车控指令**不会自动重试**；回执不明确时保留票据并等待人工确认，避免重复下发
+- 高德 2D SDK 无内置夜间样式，深色模式下用视图滤镜将底图转为暗色，并同步换算轨迹与标记配色
 - 高德地图加载失败或超时时，界面会回退为本地绘制的轨迹图 / 坐标占位
 - 部分协议映射（如 STSP 高级功能、座椅加热 / 通风等）仅经过离线测试，实车支持情况需自行验证
 - 行程耗电为基于当前电量与续航的本地估算，仅供参考

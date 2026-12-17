@@ -67,6 +67,7 @@ import com.hexl.chery.watch.data.TripSegment
 import com.hexl.chery.watch.data.VehicleOverview
 import com.hexl.chery.watch.ui.home.LineIcon
 import com.hexl.chery.watch.ui.theme.AppTheme
+import com.hexl.chery.watch.ui.theme.DialogSystemBars
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -1102,6 +1103,7 @@ private fun ExpandedTrackDialog(segment: TripSegment, onDismiss: () -> Unit) {
             decorFitsSystemWindows = false
         )
     ) {
+        DialogSystemBars()
         Column(
             modifier = Modifier
                 .fillMaxSize()

@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,10 +31,13 @@ import com.amap.api.maps2d.model.BitmapDescriptor
 import com.amap.api.maps2d.model.BitmapDescriptorFactory
 import com.amap.api.maps2d.model.LatLng
 import com.amap.api.maps2d.model.MarkerOptions
+import com.hexl.chery.watch.ui.map.amapColor
+import com.hexl.chery.watch.ui.map.applyAmapMapTheme
 import kotlinx.coroutines.delay
 
 /**
  * 当前车辆位置地图（高德 2D SDK）：用圆点标出车辆坐标，支持拖动与双指缩放。
+ * 深色模式下跟随系统主题切换为暗色地图并同步调整标记颜色（见 AmapTheme.kt）。
  * 初始化异常或超时回调 [onFailed]，由外层回退为坐标文本展示。
  */
 @Composable
@@ -46,6 +50,7 @@ internal fun VehicleLocationMap(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val dark = isSystemInDarkTheme()
     val latestOnFailed by rememberUpdatedState(onFailed)
     val latestLat by rememberUpdatedState(lat)
     val latestLon by rememberUpdatedState(lon)
@@ -63,13 +68,13 @@ internal fun VehicleLocationMap(
         }
     }
 
-    // 刷新定位后坐标变化时，更新标记并重新居中。
-    LaunchedEffect(mapReady, lat, lon) {
+    // 刷新定位后坐标变化、或系统深浅模式切换时，更新标记颜色并重新居中。
+    LaunchedEffect(mapReady, lat, lon, accentColor, dark) {
         if (!mapReady) return@LaunchedEffect
         val aMap = mapRef.value ?: return@LaunchedEffect
         val density = context.resources.displayMetrics.density
         runCatching {
-            applyLocation(aMap, lat, lon, latestAccent, density)
+            applyLocation(aMap, lat, lon, latestAccent, density, dark)
         }
     }
 
@@ -111,6 +116,7 @@ internal fun VehicleLocationMap(
                 mapView.onCreate(Bundle())
                 mapViewRef.value = mapView
                 watermarkHiderRef.value = attachWatermarkHider(mapView)
+                applyAmapMapTheme(mapView, dark)
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     mapView.onResume()
                 }
@@ -119,6 +125,7 @@ internal fun VehicleLocationMap(
                     lat = latestLat,
                     lon = latestLon,
                     accentColor = latestAccent,
+                    dark = dark,
                     onReady = { aMap ->
                         mapRef.value = aMap
                         mapReady = true
@@ -130,6 +137,9 @@ internal fun VehicleLocationMap(
                 Handler(Looper.getMainLooper()).post { latestOnFailed() }
                 FrameLayout(ctx).apply { visibility = View.GONE }
             }
+        },
+        update = { mapView ->
+            applyAmapMapTheme(mapView, dark)
         }
     )
 }
@@ -139,6 +149,7 @@ private fun setupVehicleMap(
     lat: Double,
     lon: Double,
     accentColor: Int,
+    dark: Boolean,
     onReady: (AMap) -> Unit,
     onError: () -> Unit
 ) {
@@ -154,9 +165,9 @@ private fun setupVehicleMap(
             setScrollGesturesEnabled(true)
             setZoomGesturesEnabled(true)
         }
-        applyLocation(aMap, lat, lon, accentColor, density)
+        applyLocation(aMap, lat, lon, accentColor, density, dark)
         aMap.setOnMapLoadedListener {
-            applyLocation(aMap, lat, lon, accentColor, density)
+            applyLocation(aMap, lat, lon, accentColor, density, dark)
             onReady(aMap)
         }
     } catch (t: Throwable) {
@@ -169,13 +180,18 @@ private fun applyLocation(
     lat: Double,
     lon: Double,
     accentColor: Int,
-    density: Float
+    density: Float,
+    dark: Boolean
 ) {
     if (!lat.isFinite() || !lon.isFinite()) return
     val point = LatLng(lat, lon)
     aMap.clear()
     val radiusPx = (9f * density).toInt().coerceAtLeast(24)
-    val icon = vehicleMarker(radiusPx, accentColor)
+    val icon = vehicleMarker(
+        radiusPx = radiusPx,
+        fillColor = amapColor(accentColor, dark),
+        ringColor = amapColor(0xFFFFFFFF.toInt(), dark)
+    )
     aMap.addMarker(
         MarkerOptions()
             .position(point)
@@ -186,7 +202,7 @@ private fun applyLocation(
     aMap.moveCamera(CameraUpdateFactory.newLatLngZoom(point, 16f))
 }
 
-private fun vehicleMarker(radiusPx: Int, fillColor: Int): BitmapDescriptor {
+private fun vehicleMarker(radiusPx: Int, fillColor: Int, ringColor: Int): BitmapDescriptor {
     val size = radiusPx * 2
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)
@@ -194,11 +210,11 @@ private fun vehicleMarker(radiusPx: Int, fillColor: Int): BitmapDescriptor {
     val center = radiusPx.toFloat()
     val border = (radiusPx / 4f).coerceAtLeast(3f)
     paint.style = Paint.Style.FILL
-    paint.color = 0xFFFFFFFF.toInt()
+    paint.color = ringColor
     canvas.drawCircle(center, center, center, paint)
     paint.color = fillColor
     canvas.drawCircle(center, center, (center - border).coerceAtLeast(1f), paint)
-    paint.color = 0xFFFFFFFF.toInt()
+    paint.color = ringColor
     canvas.drawCircle(center, center, center * 0.28f, paint)
     return BitmapDescriptorFactory.fromBitmap(bitmap)
 }
